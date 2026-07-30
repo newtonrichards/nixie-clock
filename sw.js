@@ -1,10 +1,10 @@
 "use strict";
 
-const CACHE_NAME = 'nixie-clock-v2';
+const CACHE_NAME = 'nixie-clock-v3';
 
 // Every file the clock needs to run completely offline
 const ASSETS = [
-	'./index.html',
+	'./nixie-clock.html',
 	'./nixie-clock.js',
 	'./manifest.json',
 	'./Icon-Images/nixie-clock.ico',
@@ -48,8 +48,15 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
 	event.respondWith(
-		caches.match(event.request).then((cachedResponse) => {
-			return cachedResponse || fetch(event.request);
+		fetch(event.request).then((networkResponse) => {
+			// If the network request succeeds, clone it, save to cache, and serve it
+			return caches.open(CACHE_NAME).then((cache) => {
+				cache.put(event.request, networkResponse.clone());
+				return networkResponse;
+			});
+		}).catch(() => {
+			// If the network request fails (offline), fall back to the cache
+			return caches.match(event.request);
 		})
 	);
 });

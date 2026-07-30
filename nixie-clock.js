@@ -1,18 +1,6 @@
 "use strict";
 
 // =========================================================
-// USER SETTINGS
-// =========================================================
-
-class UserSettings {
-	// Set the maximum number of digits to show after the decimal point.
-	// Valid values are 0, 1, 2, or 3.
-	// If a number above 3 is entered, 3 will be used.
-	// If a number below 0 or a non-integer is entered, 0 will be used.
-	static MAX_FRACTIONS = 1; 
-}
-
-// =========================================================
 // CONSTANTS
 // =========================================================
 
@@ -307,15 +295,8 @@ class Frame {
 		this.element.style.height = '1280px';
 		this.element.style.transformOrigin = 'center center';
 		
-		let maxFractions = Number(UserSettings.MAX_FRACTIONS);
-		if (!Number.isInteger(maxFractions) || maxFractions < 0) {
-			maxFractions = 0;
-		} else if (maxFractions > 3) {
-			maxFractions = 3;
-		}
-		
-		this.maxFormatLevel = maxFractions + 1;
-		
+		// Hardcoded maximum format level to expose all fractional tubes
+		this.maxFormatLevel = 4;
 		this.formatLevel = 1; 
 		this.activeComponents = [];
 		this.currentWidth = 0;
@@ -438,10 +419,10 @@ class Synchronizer {
 			const nowLocal = new Date(wallClock);
 
 			const trueTimeSinceWeekStart = (nowLocal.getDay() * Time.DAY) + 
-										   (nowLocal.getHours() * Time.HOUR) + 
-										   (nowLocal.getMinutes() * Time.MINUTE) + 
-										   (nowLocal.getSeconds() * Time.SECOND) + 
-										   nowLocal.getMilliseconds();
+			                               (nowLocal.getHours() * Time.HOUR) + 
+			                               (nowLocal.getMinutes() * Time.MINUTE) + 
+			                               (nowLocal.getSeconds() * Time.SECOND) + 
+			                               nowLocal.getMilliseconds();
 
 			baseDelay = -trueTimeSinceWeekStart;
 		}
@@ -498,6 +479,7 @@ class Synchronizer {
 class NixieClock {
 	constructor(container) {
 		this.container = container;
+		this.wakeLock = null; // Wake Lock reference
 		
 		this.wrapper = document.createElement('div');
 		this.wrapper.style.position = 'fixed';
@@ -540,9 +522,9 @@ class NixieClock {
 		
 		// Automatically hide the overlay if launched natively as a PWA
 		const isStandalone = window.matchMedia('(display-mode: fullscreen)').matches || 
-							 window.matchMedia('(display-mode: standalone)').matches || 
-							 navigator.standalone;
-							 
+		                     window.matchMedia('(display-mode: standalone)').matches || 
+		                     navigator.standalone;
+		                     
 		if (isStandalone) {
 			this.overlay.style.display = 'none';
 		}
@@ -552,6 +534,20 @@ class NixieClock {
 		this.synchronizer = new Synchronizer((syncedStartTime) => {
 			this.frame.sync(syncedStartTime);
 		});
+	}
+
+	async requestWakeLock() {
+		if ('wakeLock' in navigator) {
+			try {
+				this.wakeLock = await navigator.wakeLock.request('screen');
+				this.wakeLock.addEventListener('release', () => {
+					console.log('Screen Wake Lock was released');
+				});
+				console.log('Screen Wake Lock is active');
+			} catch (err) {
+				console.error(`${err.name}, ${err.message}`);
+			}
+		}
 	}
 
 	scaleFrame() {
@@ -579,8 +575,16 @@ class NixieClock {
 		this.scaleFrame();
 		
 		this.synchronizer.init();
+		this.requestWakeLock();
 		
 		window.addEventListener('resize', () => this.scaleFrame());
+
+		// Re-acquire the wake lock if the user minimizes and then restores the PWA
+		document.addEventListener('visibilitychange', () => {
+			if (this.wakeLock !== null && document.visibilityState === 'visible') {
+				this.requestWakeLock();
+			}
+		});
 
 		this.overlay.addEventListener('click', () => {
 			this.overlay.style.display = 'none';

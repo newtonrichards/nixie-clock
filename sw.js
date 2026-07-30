@@ -4,7 +4,7 @@ const CACHE_NAME = 'nixie-clock-v2';
 
 // Every file the clock needs to run completely offline
 const ASSETS = [
-	'./nixie-clock.html',
+	'./index.html',
 	'./nixie-clock.js',
 	'./manifest.json',
 	'./Icon-Images/nixie-clock.ico',

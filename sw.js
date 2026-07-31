@@ -1,10 +1,10 @@
 "use strict";
 
-const CACHE_NAME = 'nixie-clock-v3';
+const CACHE_NAME = 'nixie-clock-v17'; 
 
-// Every file the clock needs to run completely offline
 const ASSETS = [
 	'./nixie-clock.html',
+	'./nixie-clock.css',
 	'./nixie-clock.js',
 	'./manifest.json',
 	'./Icon-Images/nixie-clock.ico',
@@ -25,7 +25,6 @@ const ASSETS = [
 self.addEventListener('install', (event) => {
 	event.waitUntil(
 		caches.open(CACHE_NAME).then((cache) => {
-			console.log('Service Worker: Caching Files');
 			return cache.addAll(ASSETS);
 		}).then(() => self.skipWaiting())
 	);
@@ -37,7 +36,6 @@ self.addEventListener('activate', (event) => {
 			return Promise.all(
 				cacheNames.map((cache) => {
 					if (cache !== CACHE_NAME) {
-						console.log('Service Worker: Clearing Old Cache');
 						return caches.delete(cache);
 					}
 				})
@@ -49,13 +47,11 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
 	event.respondWith(
 		fetch(event.request).then((networkResponse) => {
-			// If the network request succeeds, clone it, save to cache, and serve it
 			return caches.open(CACHE_NAME).then((cache) => {
 				cache.put(event.request, networkResponse.clone());
 				return networkResponse;
 			});
 		}).catch(() => {
-			// If the network request fails (offline), fall back to the cache
 			return caches.match(event.request);
 		})
 	);

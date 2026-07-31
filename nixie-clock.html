@@ -2,20 +2,39 @@
 <html>
 	<head>
 		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 		<title>Nixie Clock</title>
 		<link rel="icon" href="Icon-Images/nixie-clock.ico" type="image/x-icon">
 		<link rel="manifest" href="manifest.json">
+		<link rel="stylesheet" href="nixie-clock.css">
 		<script src="nixie-clock.js" defer></script>
-		<script>
-			if ('serviceWorker' in navigator) {
-				window.addEventListener('load', () => {
-					navigator.serviceWorker.register('./sw.js')
-						.then(reg => console.log('Service Worker registered.', reg))
-						.catch(err => console.error('Service Worker registration failed.', err));
-				});
-			}
-		</script>
 	</head>
 	<body>
+		<!-- Static Clock Framework -->
+		<div id="clock-container">
+			<div id="clock-wrapper">
+				<div id="clock-frame">
+					<div id="bg-layer" class="clock-layer"></div>
+					<div id="fg-layer" class="clock-layer"></div>
+				</div>
+			</div>
+		</div>
+		
+		<!-- Level 1 UI Overlay -->
+		<div id="level-1-ui" class="ui-hidden">
+			<svg id="ui-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+				<polygon id="region-top" class="tap-zone" points="0,0 100,0 66.6,33.3 33.3,33.3" />
+				<polygon id="region-bottom" class="tap-zone" points="0,100 33.3,66.6 66.6,66.6 100,100" />
+				<polygon id="region-left" class="tap-zone" points="0,0 33.3,33.3 33.3,66.6 0,100" />
+				<polygon id="region-right" class="tap-zone" points="100,0 100,100 66.6,66.6 66.6,33.3" />
+				<rect id="region-center" class="tap-zone" x="33.3" y="33.3" width="33.4" height="33.4" />
+			</svg>
+
+			<div class="ui-label" style="top: 15%; left: 50%;">brighten filaments</div>
+			<div class="ui-label" style="top: 85%; left: 50%;">dim filaments</div>
+			<div class="ui-label" style="top: 50%; left: 16%;">12 / 24 hr</div>
+			<div class="ui-label" style="top: 50%; left: 84%;">display format</div>
+			<div class="ui-label" style="top: 50%; left: 50%;">settings</div>
+		</div>
 	</body>
 </html>

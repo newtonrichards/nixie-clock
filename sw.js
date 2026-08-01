@@ -1,9 +1,9 @@
 "use strict";
 
-const CACHE_NAME = 'nixie-clock-v17'; 
+const CACHE_NAME = 'nixie-clock-v18'; 
 
 const ASSETS = [
-	'./nixie-clock.html',
+	'./index.html',
 	'./nixie-clock.css',
 	'./nixie-clock.js',
 	'./manifest.json',

@@ -41,7 +41,7 @@ body {
 
 #fg-layer {
 	z-index: 2;
-	transition: filter 0.3s ease; 
+	transition: opacity 0.3s ease; 
 }
 
 .clock-image {

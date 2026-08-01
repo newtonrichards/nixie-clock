@@ -1,7 +1,7 @@
 {
   "name": "Nixie Clock",
   "short_name": "Nixie",
-  "start_url": "./nixie-clock.html",
+  "start_url": "./index.html",
   "display": "fullscreen",
   "background_color": "#24343c",
   "theme_color": "#24343c",

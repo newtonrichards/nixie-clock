@@ -12,38 +12,12 @@ class Time {
 }
 
 // =========================================================
-// UTILITIES
-// =========================================================
-
-function createImageElement(width, isForeground, src) {
-	const img = document.createElement('img');
-	img.classList.add('clock-image');
-	img.style.width = width + 'px';
-	img.style.zIndex = isForeground ? '2' : '1';
-	img.src = src;
-	return img;
-}
-
-// =========================================================
 // DISPLAY EFFECTS ABSTRACTION HIERARCHY
 // =========================================================
 
-class DisplayEffect {
-	constructor(element) {
-		if (new.target === DisplayEffect) {
-			throw new TypeError("Cannot construct Abstract DisplayEffect instances directly");
-		}
-		this.element = element;
-	}
-
-	play(syncedStartTime) {}
-	cancel() {}
-	sync(syncedStartTime) {}
-}
-
-class WAAPIAnimation extends DisplayEffect {
+class WAAPIAnimation {
 	constructor(element, keyframes, timing) {
-		super(element);
+		this.element = element;
 		this.keyframes = keyframes;
 		this.timing = timing;
 		this.waapiAnim = null;
@@ -76,62 +50,25 @@ class WAAPIAnimation extends DisplayEffect {
 	}
 }
 
-class StaticFilterEffect extends DisplayEffect {
-	constructor(element, updateIntervalMs) {
-		super(element);
-		this.updateIntervalMs = updateIntervalMs;
-		this.timerId = null;
-		this.syncedStartTime = 0;
-	}
-
-	play(syncedStartTime) {
-		this.cancel();
-		if (syncedStartTime != null) {
-			this.syncedStartTime = syncedStartTime;
-		}
-		this.update();
-		this.timerId = setInterval(() => this.update(), this.updateIntervalMs);
-	}
-
-	cancel() {
-		if (this.timerId) {
-			clearInterval(this.timerId);
-			this.timerId = null;
-		}
-	}
-
-	sync(syncedStartTime) {
-		this.syncedStartTime = syncedStartTime;
-		this.update();
-	}
-
-	update() {}
-
-	getEffectiveTime() {
-		const now = document.timeline ? document.timeline.currentTime : performance.now();
-		return now - this.syncedStartTime;
-	}
-}
-
 // =========================================================
 // SPECIFIC EFFECTS
 // =========================================================
 
-class HueShiftEffect extends StaticFilterEffect {
-	constructor(element, dayHues = [310, 0, 40, 100, 180, 232, 270]) {
-		super(element, 60000); 
-		this.dayHues = dayHues;
-	}
-
-	update() {
-		const timeElapsed = this.getEffectiveTime(); 
-		const msInDay = Time.DAY;
-		
-		let dayOfWeek = Math.floor(timeElapsed / msInDay);
-		dayOfWeek = ((dayOfWeek % this.dayHues.length) + this.dayHues.length) % this.dayHues.length;
-		const currentHue = this.dayHues[dayOfWeek];
-		
-		this.element.style.filter = `hue-rotate(${currentHue}deg)`;
+class HueToggleAnimation extends WAAPIAnimation {
+	constructor(element, dayIndex) {
+		const keyframes = [];
+		for (let i = 0; i < 7; i++) {
+			keyframes.push({
+				visibility: i === dayIndex ? 'visible' : 'hidden',
+				offset: i / 7,
+				easing: 'step-end'
+			});
+		}
+		keyframes.push({
+			visibility: 0 === dayIndex ? 'visible' : 'hidden',
+			offset: 1
+		});
+		super(element, keyframes, { duration: 7 * Time.DAY, iterations: Infinity });
 	}
 }
 
@@ -218,9 +155,37 @@ class Component {
 			throw new TypeError("Cannot construct Abstract Component instances directly");
 		}
 		this.width = width;
-		this.bgElement = createImageElement(this.width, false, `Clock-Images/${baseName}-background.png`);
-		this.fgElement = createImageElement(this.width, true, `Clock-Images/${baseName}-foreground.png`);
+		this.bgElement = this._createImageElement(this.width, false, `Clock-Images/${baseName}-background.png`);
+		
+		this.fgElements = [];
 		this.effects = new Map();
+
+		const dayHues = [310, 0, 40, 100, 180, 232, 270];
+		
+		const fgContainer = document.createElement('div');
+		fgContainer.style.position = 'absolute';
+		fgContainer.style.width = width + 'px';
+		fgContainer.style.height = '1280px';
+		this.fgElement = fgContainer;
+
+		for (let i = 0; i < 7; i++) {
+			const layer = this._createImageElement(this.width, true, `Clock-Images/${baseName}-foreground.png`);
+			layer.style.filter = `hue-rotate(${dayHues[i]}deg)`;
+			layer.style.visibility = 'hidden'; 
+			fgContainer.appendChild(layer);
+			this.fgElements.push(layer);
+			
+			this.effects.set(`hue-${i}`, new HueToggleAnimation(layer, i));
+		}
+	}
+	
+	_createImageElement(width, isForeground, src) {
+		const img = document.createElement('img');
+		img.classList.add('clock-image');
+		img.style.width = width + 'px';
+		img.style.zIndex = isForeground ? '2' : '1';
+		img.src = src;
+		return img;
 	}
 	
 	mount(bgContainer, fgContainer, xOffset, syncedStartTime) {
@@ -254,18 +219,21 @@ class Tube extends Component {
 			throw new TypeError("Cannot construct Abstract Tube instances directly");
 		}
 		super(width, baseName);
-		this.effects.set('color', new HueShiftEffect(this.fgElement));
 	}
 }
 
 class ColonTube extends Tube {
 	constructor(isSmooth, durationMs) {
 		super(250, 'colon');
-		this.effects.set('pulse', new PulseAnimation(this.fgElement, isSmooth, durationMs));
+		this.fgElements.forEach((img, index) => {
+			this.effects.set(`pulse-${index}`, new PulseAnimation(img, isSmooth, durationMs));
+		});
 	}
 
 	setPulseConfig(isSmooth, durationMs) {
-		this.effects.get('pulse').setModeAndRate(isSmooth, durationMs);
+		this.fgElements.forEach((img, index) => {
+			this.effects.get(`pulse-${index}`).setModeAndRate(isSmooth, durationMs);
+		});
 	}
 }
 
@@ -281,8 +249,10 @@ class DigitTube extends Tube {
 			throw new TypeError("Cannot construct Abstract DigitTube instances directly");
 		}
 		super(500, 'digit');
-		this.fgElement.classList.add('digit-fg');
-		this.effects.set('slide', new SlideAnimation(this.fgElement, sequenceArray, durationMs, this.width));
+		this.fgElements.forEach((img, index) => {
+			img.classList.add('digit-fg');
+			this.effects.set(`slide-${index}`, new SlideAnimation(img, sequenceArray, durationMs, this.width));
+		});
 	}
 }
 
@@ -305,7 +275,9 @@ class HoursTensTube extends DigitTube {
 
 	setFormat(isCivilian) {
 		const newSequence = isCivilian ? HoursTensTube.CIVILIAN_SEQUENCE : HoursTensTube.MILITARY_SEQUENCE;
-		this.effects.get('slide').updateSequence(newSequence);
+		for (let i = 0; i < 7; i++) {
+			this.effects.get(`slide-${i}`).updateSequence(newSequence);
+		}
 	}
 }
 
@@ -328,7 +300,9 @@ class HoursOnesTube extends DigitTube {
 
 	setFormat(isCivilian) {
 		const newSequence = isCivilian ? HoursOnesTube.CIVILIAN_SEQUENCE : HoursOnesTube.MILITARY_SEQUENCE;
-		this.effects.get('slide').updateSequence(newSequence);
+		for (let i = 0; i < 7; i++) {
+			this.effects.get(`slide-${i}`).updateSequence(newSequence);
+		}
 	}
 }
 
@@ -545,6 +519,7 @@ class Synchronizer {
 class NixieClock {
 	constructor() {
 		this.wakeLock = null;
+		this.wakeLockRequested = false;
 		this.isCivilianFormat = false;
 		this.brightness = 1.0;
 		
@@ -562,11 +537,13 @@ class NixieClock {
 	}
 
 	async requestWakeLock() {
+		this.wakeLockRequested = true;
 		if ('wakeLock' in navigator) {
 			try {
 				this.wakeLock = await navigator.wakeLock.request('screen');
 				this.wakeLock.addEventListener('release', () => {
 					console.log('Screen Wake Lock was released');
+					this.wakeLock = null;
 				});
 				console.log('Screen Wake Lock is active');
 			} catch (err) {
@@ -600,7 +577,7 @@ class NixieClock {
 		newBrightness = Math.max(0.1, Math.min(1.0, newBrightness));
 		
 		this.brightness = newBrightness;
-		this.frame.fgLayer.style.filter = `brightness(${this.brightness})`;
+		this.frame.fgLayer.style.opacity = this.brightness;
 	}
 
 	toggleMilitaryTime() {
@@ -630,7 +607,7 @@ class NixieClock {
 		window.addEventListener('resize', () => this.scaleFrame());
 
 		document.addEventListener('visibilitychange', () => {
-			if (this.wakeLock !== null && document.visibilityState === 'visible') {
+			if (this.wakeLockRequested && document.visibilityState === 'visible') {
 				this.requestWakeLock();
 			}
 		});
